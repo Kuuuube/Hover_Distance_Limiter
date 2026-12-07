@@ -63,6 +63,8 @@ public class Hover_Distance_Limiter : IPositionedPipelineElement<IDeviceReport>
     }
 
     public event Action<IDeviceReport> Emit;
+    private Vector2? previous_relative_position;
+    private Vector2 offset_relative_position;
 
     public void Consume(IDeviceReport value)
     {
@@ -71,10 +73,18 @@ public class Hover_Distance_Limiter : IPositionedPipelineElement<IDeviceReport>
         }
         var report = Remove_Eraser(Remove_Pen(Hover_Distance(Near_Proximity(Pressure_Cutoff(value)))));
 
-        if (report == null && output_mode_type == OutputModeType.relative && value is ITabletReport relative_report) {
-            relative_report.Position = new Vector2(0, 0);
-            Emit?.Invoke(relative_report);
-            return;
+        if (report != null && output_mode_type == OutputModeType.relative && value is ITabletReport relative_report) {
+            var delta = relative_report.Position - (previous_relative_position ?? relative_report.Position);
+            offset_relative_position += delta;
+
+            previous_relative_position = relative_report.Position;
+
+            relative_report.Position = offset_relative_position;
+            report = relative_report;
+        }
+
+        if (report == null) {
+            previous_relative_position = null;
         }
 
         Emit?.Invoke(report);
