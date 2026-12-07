@@ -62,32 +62,47 @@ public class Hover_Distance_Limiter : IPositionedPipelineElement<IDeviceReport>
         return input;
     }
 
+
     public event Action<IDeviceReport> Emit;
+	private Vector2 lastPos = Vector2.Zero;
+	private Vector2 virtualPos = Vector2.Zero;
+	private bool lastAccepted = false;
 
 	public void Consume(IDeviceReport value)
 	{
-	    if (output_mode_type == OutputModeType.unknown)
-	    {
-	        try_resolve_output_mode();
-	    }
+		if (output_mode_type == OutputModeType.unknown) {
+			try_resolve_output_mode();
+		}
 
-	    var report = Remove_Eraser(
-		        Remove_Pen(
-	            Hover_Distance(
-	            Near_Proximity(
-	            Pressure_Cutoff(value)
-	        ))));
+		var report = Remove_Eraser(
+				Remove_Pen(
+				Hover_Distance(
+				Near_Proximity(
+				Pressure_Cutoff(value)
+			))));
 
-		if (report == null && output_mode_type == OutputModeType.relative && value is ITabletReport relative_report) {
-			relative_report.Position = Vector2.Zero;
-			Emit?.Invoke(relative_report);
+		if (output_mode_type == OutputModeType.relative && value is ITabletReport t_report)
+		{
+			var pos = t_report.Position;
+			var accepted = report != null;
+
+			var rel = pos - lastPos;
+			if (accepted && lastAccepted){
+				virtualPos += rel;
+			}
+
+			lastPos = pos;
+			lastAccepted = accepted;
+
+			t_report.Position = virtualPos;
+			Emit?.Invoke(t_report);
 			return;
 		}
 
-	    Emit?.Invoke(report);
+		Emit?.Invoke(report);
 	}
 
-    public PipelinePosition Position => PipelinePosition.PostTransform;
+    public PipelinePosition Position => PipelinePosition.Internal;
 
     [Property("Minimum Hover Distance"), DefaultPropertyValue(0), ToolTip
         ("Hover Distance Limiter:\n\n" +
@@ -118,11 +133,6 @@ public class Hover_Distance_Limiter : IPositionedPipelineElement<IDeviceReport>
         "Maximum Pressure: The maximum Pressure where input is sent.\n\n" +
         "(Pressure can be found in the tablet debugger.)")]
     public int Pressure_max { set; get; }
-
-    //[Property("Leap Limit"), DefaultPropertyValue(-1), ToolTip
-    //    ("Hover Distance Limiter:\n\n" +
-    //    "Leap Limit: distance in mm over which position change is ignored.")]
-    //public int Leap_max { set; get; }
 
     [BooleanProperty("Remove Pen Reports", ""), ToolTip
         ("Hover Distance Limiter:\n\n" +
